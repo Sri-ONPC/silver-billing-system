@@ -29,6 +29,7 @@ export default function ProductDetailsPage() {
 
   const handleAddToCart = () => {
     addToCart(product, 1);
+    // eslint-disable-next-line no-restricted-globals
     alert('Product added to cart!');
   };
 

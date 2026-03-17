@@ -1,5 +1,5 @@
 import { Product } from '../types';
-import { ShoppingCart, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useSilverRate } from '../context/SilverRateContext';
 import React from 'react';
 

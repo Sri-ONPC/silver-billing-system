@@ -29,6 +29,7 @@ export default function HomePage() {
   };
 
   const handleClearBill = () => {
+    // eslint-disable-next-line no-restricted-globals
     if (confirm('Clear entire bill? This action cannot be undone.')) {
       clearCart();
     }

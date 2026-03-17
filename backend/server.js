@@ -93,6 +93,31 @@ const initDatabase = () => {
 initDatabase();
 
 // Routes
+app.post('/api/products', (req, res) => {
+  const { name, category, weight, makingCharges, image, description } = req.body;
+  const query = 'INSERT INTO products (name, category, weight, making_charges, image_url, description) VALUES (?, ?, ?, ?, ?, ?)';
+  db.query(query, [name, category, weight, makingCharges, image, description], (err, result) => {
+    if (err) return res.status(500).json({ error: 'Failed to add product' });
+    res.json({ id: result.insertId.toString(), name, category, weight, makingCharges, image, description, price: 0 });
+  });
+});
+
+app.put('/api/products/:id', (req, res) => {
+  const { name, category, weight, makingCharges, image, description } = req.body;
+  const query = 'UPDATE products SET name=?, category=?, weight=?, making_charges=?, image_url=?, description=? WHERE id=?';
+  db.query(query, [name, category, weight, makingCharges, image, description, req.params.id], (err) => {
+    if (err) return res.status(500).json({ error: 'Failed to update product' });
+    res.json({ success: true });
+  });
+});
+
+app.delete('/api/products/:id', (req, res) => {
+  db.query('DELETE FROM products WHERE id=?', [req.params.id], (err) => {
+    if (err) return res.status(500).json({ error: 'Failed to delete product' });
+    res.json({ success: true });
+  });
+});
+
 app.get('/api/products', (req, res) => {
   const query = 'SELECT * FROM products ORDER BY created_at DESC';
 

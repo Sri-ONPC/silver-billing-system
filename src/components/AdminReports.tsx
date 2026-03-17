@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { BarChart3, Calendar } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { BarChart3, Calendar, AlertCircle } from 'lucide-react';
 
 interface DailyReport {
   date: string;
@@ -30,6 +30,8 @@ interface WeeklyReport {
   daywise: { date: string; invoices: number; amount: number }[];
 }
 
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
+
 export default function AdminReports() {
   const [reportType, setReportType] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [dailyReport, setDailyReport] = useState<DailyReport | null>(null);
@@ -38,42 +40,100 @@ export default function AdminReports() {
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const fetchDailyReport = async (date: string) => {
+  const fetchDailyReport = useCallback(async (date: string) => {
     setLoading(true);
+    setError(null);
     try {
-      const response = await fetch(`http://localhost:5000/api/reports/daily?date=${date}`);
+      const response = await fetch(`${API_BASE_URL}/reports/daily?date=${date}`);
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
       const data = await response.json();
-      setDailyReport(data);
+
+      // Parse string values to numbers
+      const processedData: DailyReport = {
+        date: data.date ? new Date(data.date).toLocaleDateString('en-IN') : date,
+        total_invoices: Number(data.total_invoices) || 0,
+        total_items: Number(data.total_items) || 0,
+        total_subtotal: parseFloat(data.total_subtotal) || 0,
+        total_gst: parseFloat(data.total_gst) || 0,
+        total_amount: parseFloat(data.total_amount) || 0,
+        avg_silver_rate: parseFloat(data.avg_silver_rate) || 0
+      };
+
+      setDailyReport(processedData);
     } catch (error) {
       console.error('Error fetching daily report:', error);
+      setError('Failed to load daily report. Please try again.');
+      setDailyReport(null);
     }
     setLoading(false);
-  };
+  }, []);
 
-  const fetchWeeklyReport = async () => {
+  const fetchWeeklyReport = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      const response = await fetch('http://localhost:5000/api/reports/weekly');
+      const response = await fetch(`${API_BASE_URL}/reports/weekly`);
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
       const data = await response.json();
-      setWeeklyReport(data);
+
+      // Process the data
+      const processedData: WeeklyReport = {
+        weekStart: data.weekStart ? new Date(data.weekStart).toLocaleDateString('en-IN') : '',
+        weekEnd: data.weekEnd ? new Date(data.weekEnd).toLocaleDateString('en-IN') : '',
+        total_invoices: Number(data.total_invoices) || 0,
+        total_amount: parseFloat(data.total_amount) || 0,
+        daywise: (data.daywise || []).map((day: any) => ({
+          date: day.date ? new Date(day.date).toLocaleDateString('en-IN') : '',
+          invoices: Number(day.invoices) || 0,
+          amount: parseFloat(day.amount) || 0
+        }))
+      };
+
+      setWeeklyReport(processedData);
     } catch (error) {
       console.error('Error fetching weekly report:', error);
+      setError('Failed to load weekly report. Please try again.');
+      setWeeklyReport(null);
     }
     setLoading(false);
-  };
+  }, []);
 
-  const fetchMonthlyReport = async (month: string) => {
+  const fetchMonthlyReport = useCallback(async (month: string) => {
     setLoading(true);
+    setError(null);
     try {
-      const response = await fetch(`http://localhost:5000/api/reports/monthly?month=${month}`);
+      const response = await fetch(`${API_BASE_URL}/reports/monthly?month=${month}`);
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
       const data = await response.json();
-      setMonthlyReport(data);
+
+      // Parse string values to numbers
+      const processedData: MonthlyReport = {
+        month: data.month || month,
+        total_invoices: Number(data.total_invoices) || 0,
+        total_items: Number(data.total_items) || 0,
+        total_subtotal: parseFloat(data.total_subtotal) || 0,
+        total_gst: parseFloat(data.total_gst) || 0,
+        total_amount: parseFloat(data.total_amount) || 0,
+        avg_silver_rate: parseFloat(data.avg_silver_rate) || 0,
+        unique_customers: Number(data.unique_customers) || 0
+      };
+
+      setMonthlyReport(processedData);
     } catch (error) {
       console.error('Error fetching monthly report:', error);
+      setError('Failed to load monthly report. Please try again.');
+      setMonthlyReport(null);
     }
     setLoading(false);
-  };
+  }, []);
 
   useEffect(() => {
     if (reportType === 'daily') {
@@ -83,7 +143,7 @@ export default function AdminReports() {
     } else if (reportType === 'monthly') {
       fetchMonthlyReport(selectedMonth);
     }
-  }, [reportType, selectedDate, selectedMonth]);
+  }, [reportType, selectedDate, selectedMonth, fetchDailyReport, fetchWeeklyReport, fetchMonthlyReport]);
 
   return (
     <div className="space-y-6">
@@ -91,6 +151,20 @@ export default function AdminReports() {
         <BarChart3 className="w-6 h-6 text-gray-700" />
         <h2 className="text-2xl font-bold text-gray-800">Sales Reports</h2>
       </div>
+
+      {/* Error Display */}
+      {error && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 flex items-center space-x-2">
+          <AlertCircle className="w-5 h-5 text-red-500" />
+          <p className="text-red-700">{error}</p>
+          <button
+            onClick={() => setError(null)}
+            className="ml-auto text-red-500 hover:text-red-700"
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {/* Report Type Selector */}
       <div className="bg-white rounded-lg shadow-md p-6">
@@ -164,19 +238,19 @@ export default function AdminReports() {
             </div>
             <div className="bg-gradient-to-br from-purple-50 to-purple-100 p-4 rounded-lg">
               <p className="text-gray-600 text-sm font-medium">Subtotal</p>
-              <p className="text-2xl font-bold text-purple-600">₹{(dailyReport.total_subtotal || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
+              <p className="text-2xl font-bold text-purple-600">₹{dailyReport.total_subtotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
             </div>
             <div className="bg-gradient-to-br from-orange-50 to-orange-100 p-4 rounded-lg">
               <p className="text-gray-600 text-sm font-medium">GST</p>
-              <p className="text-2xl font-bold text-orange-600">₹{(dailyReport.total_gst || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
+              <p className="text-2xl font-bold text-orange-600">₹{dailyReport.total_gst.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
             </div>
             <div className="bg-gradient-to-br from-red-50 to-red-100 p-4 rounded-lg md:col-span-1">
               <p className="text-gray-600 text-sm font-medium">Total Amount</p>
-              <p className="text-2xl font-bold text-red-600">₹{(dailyReport.total_amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
+              <p className="text-2xl font-bold text-red-600">₹{dailyReport.total_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
             </div>
             <div className="bg-gradient-to-br from-teal-50 to-teal-100 p-4 rounded-lg">
               <p className="text-gray-600 text-sm font-medium">Avg Silver Rate</p>
-              <p className="text-2xl font-bold text-teal-600">₹{(Number(dailyReport.avg_silver_rate) || 0).toFixed(2)}/gm</p>
+              <p className="text-2xl font-bold text-teal-600">₹{dailyReport.avg_silver_rate.toFixed(2)}/gm</p>
             </div>
           </div>
         </div>
@@ -195,7 +269,7 @@ export default function AdminReports() {
             </div>
             <div className="bg-gradient-to-br from-green-50 to-green-100 p-4 rounded-lg">
               <p className="text-gray-600 text-sm font-medium">Total Amount</p>
-              <p className="text-2xl font-bold text-green-600">₹{(weeklyReport.total_amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
+              <p className="text-2xl font-bold text-green-600">₹{weeklyReport.total_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
             </div>
           </div>
 
@@ -214,7 +288,7 @@ export default function AdminReports() {
                   <tr key={day.date} className="border-b border-gray-100 hover:bg-gray-50">
                     <td className="px-4 py-2 font-medium text-gray-800">{day.date}</td>
                     <td className="px-4 py-2 text-right text-gray-600">{day.invoices}</td>
-                    <td className="px-4 py-2 text-right text-gray-600">₹{(day.amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
+                    <td className="px-4 py-2 text-right text-gray-600">₹{day.amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
                   </tr>
                 ))}
               </tbody>
@@ -242,15 +316,15 @@ export default function AdminReports() {
             </div>
             <div className="bg-gradient-to-br from-orange-50 to-orange-100 p-4 rounded-lg">
               <p className="text-gray-600 text-sm font-medium">Subtotal</p>
-              <p className="text-2xl font-bold text-orange-600">₹{(monthlyReport.total_subtotal || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
+              <p className="text-2xl font-bold text-orange-600">₹{monthlyReport.total_subtotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
             </div>
             <div className="bg-gradient-to-br from-red-50 to-red-100 p-4 rounded-lg">
               <p className="text-gray-600 text-sm font-medium">Total Amount</p>
-              <p className="text-2xl font-bold text-red-600">₹{(monthlyReport.total_amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
+              <p className="text-2xl font-bold text-red-600">₹{monthlyReport.total_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
             </div>
             <div className="bg-gradient-to-br from-teal-50 to-teal-100 p-4 rounded-lg">
               <p className="text-gray-600 text-sm font-medium">Avg Silver Rate</p>
-              <p className="text-2xl font-bold text-teal-600">₹{(Number(monthlyReport.avg_silver_rate) || 0).toFixed(2)}/gm</p>
+              <p className="text-2xl font-bold text-teal-600">₹{monthlyReport.avg_silver_rate.toFixed(2)}/gm</p>
             </div>
           </div>
         </div>
@@ -258,7 +332,29 @@ export default function AdminReports() {
 
       {loading && (
         <div className="bg-white rounded-lg shadow-md p-6 text-center text-gray-600">
-          Loading report...
+          <div className="flex items-center justify-center space-x-2">
+            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-900"></div>
+            <span>Loading report...</span>
+          </div>
+        </div>
+      )}
+
+      {/* No data state */}
+      {!loading && !error && reportType === 'daily' && !dailyReport && (
+        <div className="bg-gray-50 rounded-lg shadow-md p-6 text-center text-gray-600">
+          No daily report data available. Try selecting a different date.
+        </div>
+      )}
+
+      {!loading && !error && reportType === 'weekly' && !weeklyReport && (
+        <div className="bg-gray-50 rounded-lg shadow-md p-6 text-center text-gray-600">
+          No weekly report data available.
+        </div>
+      )}
+
+      {!loading && !error && reportType === 'monthly' && !monthlyReport && (
+        <div className="bg-gray-50 rounded-lg shadow-md p-6 text-center text-gray-600">
+          No monthly report data available. Try selecting a different month.
         </div>
       )}
     </div>

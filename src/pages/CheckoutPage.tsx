@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSilverRate } from '../context/SilverRateContext';
 import { Customer } from '../types';
+import { api } from '../services/api';
 
 export default function CheckoutPage() {
   const navigate = useNavigate();
@@ -15,8 +16,77 @@ export default function CheckoutPage() {
     paymentMethod: 'Cash'
   });
 
+  const [errors, setErrors] = useState<{[key: string]: string}>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Phone number validation function
+  const validatePhoneNumber = (phone: string): string => {
+    if (!phone.trim()) {
+      return 'Phone number is required';
+    }
+
+    // Check if phone contains only digits
+    if (!/^\d+$/.test(phone)) {
+      return 'Phone number should contain only digits (0-9)';
+    }
+
+    // Check if phone is exactly 10 digits
+    if (phone.length !== 10) {
+      return 'Phone number must be exactly 10 digits';
+    }
+
+    return '';
+  };
+
+  // Validate all form fields
+  const validateForm = (): boolean => {
+    const newErrors: {[key: string]: string} = {};
+
+    // Name validation
+    if (!customer.name.trim()) {
+      newErrors.name = 'Full name is required';
+    } else if (customer.name.trim().length < 2) {
+      newErrors.name = 'Name must be at least 2 characters long';
+    } else if (!/^[a-zA-Z\s]+$/.test(customer.name.trim())) {
+      newErrors.name = 'Name should contain only letters and spaces';
+    }
+
+    // Phone validation
+    const phoneError = validatePhoneNumber(customer.phone);
+    if (phoneError) {
+      newErrors.phone = phoneError;
+    }
+
+    // Address validation
+    if (!customer.address.trim()) {
+      newErrors.address = 'Delivery address is required';
+    } else if (customer.address.trim().length < 10) {
+      newErrors.address = 'Address must be at least 10 characters long';
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  // Handle phone number input with real-time validation
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setCustomer({ ...customer, phone: value });
+
+    // Clear phone error when user starts typing
+    if (errors.phone) {
+      setErrors({ ...errors, phone: '' });
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!validateForm()) {
+      return;
+    }
+
+    setIsSubmitting(true);
 
     const orderData = {
       customer,
@@ -29,13 +99,7 @@ export default function CheckoutPage() {
     };
 
     try {
-      const response = await fetch('http://localhost:5000/api/invoice', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(orderData),
-      });
+      const response = await api.post('/invoice', orderData);
 
       if (response.ok) {
         const result = await response.json();
@@ -58,11 +122,15 @@ export default function CheckoutPage() {
         navigate('/invoice');
       } else {
         console.error('Failed to save invoice');
+        // eslint-disable-next-line no-restricted-globals
         alert('Failed to save invoice. Please try again.');
       }
     } catch (error) {
       console.error('Error saving invoice:', error);
+      // eslint-disable-next-line no-restricted-globals
       alert('Error saving invoice. Please check if the backend server is running.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -87,10 +155,21 @@ export default function CheckoutPage() {
                   type="text"
                   required
                   value={customer.name}
-                  onChange={(e) => setCustomer({ ...customer, name: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-transparent"
+                  onChange={(e) => {
+                    setCustomer({ ...customer, name: e.target.value });
+                    if (errors.name) {
+                      setErrors({ ...errors, name: '' });
+                    }
+                  }}
+                  className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-transparent ${
+                    errors.name ? 'border-red-500' : 'border-gray-300'
+                  }`}
                   placeholder="Enter your name"
                 />
+                {errors.name && (
+                  <p className="mt-1 text-sm text-red-600">{errors.name}</p>
+                )}
+                <p className="mt-1 text-xs text-gray-500">Name should contain only letters and spaces</p>
               </div>
 
               <div>
@@ -99,10 +178,17 @@ export default function CheckoutPage() {
                   type="tel"
                   required
                   value={customer.phone}
-                  onChange={(e) => setCustomer({ ...customer, phone: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-transparent"
-                  placeholder="Enter phone number"
+                  onChange={handlePhoneChange}
+                  maxLength={10}
+                  className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-transparent ${
+                    errors.phone ? 'border-red-500' : 'border-gray-300'
+                  }`}
+                  placeholder="Enter 10-digit phone number"
                 />
+                {errors.phone && (
+                  <p className="mt-1 text-sm text-red-600">{errors.phone}</p>
+                )}
+                <p className="mt-1 text-xs text-gray-500">Phone number must be exactly 10 digits (numbers only)</p>
               </div>
 
               <div>
@@ -110,11 +196,22 @@ export default function CheckoutPage() {
                 <textarea
                   required
                   value={customer.address}
-                  onChange={(e) => setCustomer({ ...customer, address: e.target.value })}
+                  onChange={(e) => {
+                    setCustomer({ ...customer, address: e.target.value });
+                    if (errors.address) {
+                      setErrors({ ...errors, address: '' });
+                    }
+                  }}
                   rows={3}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-transparent"
+                  className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-slate-500 focus:border-transparent ${
+                    errors.address ? 'border-red-500' : 'border-gray-300'
+                  }`}
                   placeholder="Enter delivery address"
                 />
+                {errors.address && (
+                  <p className="mt-1 text-sm text-red-600">{errors.address}</p>
+                )}
+                <p className="mt-1 text-xs text-gray-500">Please provide complete delivery address</p>
               </div>
 
               <div>
@@ -158,9 +255,14 @@ export default function CheckoutPage() {
 
           <button
             type="submit"
-            className="w-full bg-gray-900 text-white py-3 rounded-lg hover:bg-gray-800 transition-colors font-semibold"
+            disabled={isSubmitting}
+            className={`w-full py-3 rounded-lg font-semibold transition-colors ${
+              isSubmitting
+                ? 'bg-gray-400 cursor-not-allowed text-gray-200'
+                : 'bg-gray-900 text-white hover:bg-gray-800'
+            }`}
           >
-            Place Order
+            {isSubmitting ? 'Processing Order...' : 'Place Order'}
           </button>
         </form>
       </div>

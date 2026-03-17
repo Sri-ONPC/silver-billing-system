@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { Product, CartItem } from '../types';
+import { api } from '../services/api';
 
 // NOTE: Using Unsplash URLs for immediate functionality.
 // To use local images later:
@@ -375,12 +376,11 @@ export function SilverRateProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const fetchProducts = async () => {
       try {
-        const response = await fetch('http://localhost:5000/api/products');
+        const response = await api.get('/products');
         if (response.ok) {
           const productsData = await response.json();
           setProducts(productsData);
         } else {
-          console.log('API not available, using local products');
           setProducts(defaultProducts);
         }
       } catch (error) {
@@ -388,7 +388,6 @@ export function SilverRateProvider({ children }: { children: ReactNode }) {
         setProducts(defaultProducts);
       }
     };
-
     fetchProducts();
   }, []);
 
@@ -434,16 +433,34 @@ export function SilverRateProvider({ children }: { children: ReactNode }) {
     setIsAdmin(false);
   };
 
-  const addProduct = (product: Product) => {
-    const newProduct = { ...product, id: Date.now().toString() };
-    setProducts(prev => [...prev, newProduct]);
+  const addProduct = async (product: Product) => {
+    try {
+      const response = await api.post('/products', product);
+      if (response.ok) {
+        const saved = await response.json();
+        setProducts(prev => [...prev, { ...product, id: saved.id.toString() }]);
+      }
+    } catch {
+      const newProduct = { ...product, id: Date.now().toString() };
+      setProducts(prev => [...prev, newProduct]);
+    }
   };
 
-  const updateProduct = (id: string, updatedProduct: Product) => {
+  const updateProduct = async (id: string, updatedProduct: Product) => {
+    try {
+      await api.put(`/products/${id}`, updatedProduct);
+    } catch (e) {
+      console.error('Failed to update product on server', e);
+    }
     setProducts(prev => prev.map(p => p.id === id ? updatedProduct : p));
   };
 
-  const deleteProduct = (id: string) => {
+  const deleteProduct = async (id: string) => {
+    try {
+      await api.delete(`/products/${id}`);
+    } catch (e) {
+      console.error('Failed to delete product on server', e);
+    }
     setProducts(prev => prev.filter(p => p.id !== id));
   };
 

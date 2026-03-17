@@ -1,19 +1,19 @@
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { DollarSign, Package, Plus, Edit, Trash2, Save, LogOut, ShoppingBag, Receipt, X, BarChart3 } from 'lucide-react';
+import { DollarSign, Package, Plus, Save, LogOut, ShoppingBag, Receipt, X, BarChart3 } from 'lucide-react';
 import { useSilverRate } from '../context/SilverRateContext';
 import ProductForm from '../components/ProductForm';
 import AdminProductCard from '../components/AdminProductCard';
 import AdminReports from '../components/AdminReports';
 import { Product, CartItem, Order, Customer } from '../types';
+import { api } from '../services/api';
 
 export default function AdminDashboard() {
-  const { silverRate, setSilverRate, products, addProduct, updateProduct, deleteProduct, isAdmin, adminLogout } = useSilverRate();
+  const { silverRate, setSilverRate, products, addProduct, updateProduct, isAdmin, adminLogout } = useSilverRate();
   const navigate = useNavigate();
   const [editingProduct, setEditingProduct] = useState<Product | undefined>();
   const [showProductForm, setShowProductForm] = useState(false);
   const [tempRate, setTempRate] = useState(silverRate.toString());
-  const [orders] = useState<any[]>([]);
   const [showOrders, setShowOrders] = useState(false);
   const [activeTab, setActiveTab] = useState<'products' | 'reports'>('products');
   
@@ -30,6 +30,7 @@ export default function AdminDashboard() {
     const rate = parseFloat(tempRate);
     if (rate > 0) {
       setSilverRate(rate);
+      // eslint-disable-next-line no-restricted-globals
       alert('Silver rate updated successfully!');
     }
   };
@@ -39,21 +40,10 @@ export default function AdminDashboard() {
     setShowProductForm(false);
   };
 
-  const handleEditProduct = (product: Product) => {
-    setEditingProduct(product);
-    setShowProductForm(true);
-  };
-
   const handleUpdateProduct = (product: Product) => {
     updateProduct(product.id, product);
     setEditingProduct(undefined);
     setShowProductForm(false);
-  };
-
-  const handleDeleteProduct = (id: string) => {
-    if (window.confirm('Are you sure you want to delete this product?')) {
-      deleteProduct(id);
-    }
   };
 
   // Billing panel functions
@@ -92,6 +82,7 @@ export default function AdminDashboard() {
 
   const generateInvoice = async () => {
     if (billingCart.length === 0) {
+      // eslint-disable-next-line no-restricted-globals
       alert('No items in the bill to generate invoice');
       return;
     }
@@ -117,13 +108,7 @@ export default function AdminDashboard() {
     };
 
     try {
-      const response = await fetch('http://localhost:5000/api/invoice', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(invoiceData),
-      });
+      const response = await api.post('/invoice', invoiceData);
 
       if (response.ok) {
         const result = await response.json();
@@ -154,13 +139,16 @@ export default function AdminDashboard() {
         // Navigate to invoice page
         navigate('/invoice');
 
+        // eslint-disable-next-line no-restricted-globals
         alert('Invoice generated successfully!');
       } else {
         const error = await response.json();
+        // eslint-disable-next-line no-restricted-globals
         alert('Failed to generate invoice: ' + error.error);
       }
     } catch (error) {
       console.error('Error generating invoice:', error);
+      // eslint-disable-next-line no-restricted-globals
       alert('Failed to generate invoice. Please check if the backend server is running.');
     }
   };
